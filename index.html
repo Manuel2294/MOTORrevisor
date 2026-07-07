@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terminal do Revisor - Linha do Norte</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* Estilos de Animação para o Movimento do Comboio */
+        @keyframes scrollBg {
+            0% { background-position: 0% 50%; }
+            100% { background-position: 200% 50%; }
+        }
+        .scenery-moving {
+            animation: scrollBg 15s linear infinite;
+        }
+        .scenery-fast {
+            animation: scrollBg 6s linear infinite;
+        }
+        
+        /* Vibração do comboio em andamento */
+        @keyframes trainVibe {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-2px); }
+        }
+        .train-active {
+            animation: trainVibe 0.2s ease-in-out infinite;
+        }
+
+        /* Animação das portas físicas */
+        .door-left, .door-right {
+            transition: transform 1.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .doors-open .door-left {
+            transform: translateX(-80%);
+        }
+        .doors-open .door-right {
+            transform: translateX(80%);
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col font-sans select-none overflow-x-hidden">
+
+    <!-- Cabeçalho Principal -->
+    <header class="bg-slate-950 border-b border-slate-800 p-4 sticky top-0 z-40 shadow-lg">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="p-2 bg-amber-500 text-slate-950 rounded-lg shadow-inner">
+                    <i data-lucide="train" class="w-8 h-8"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-black tracking-wider uppercase text-amber-400">Terminal do Revisor</h1>
+                    <p class="text-xs text-slate-400">Comboio Regional Intercidades • ID Operador #3492</p>
+                </div>
+            </div>
+            
+            <!-- Indicadores Rápidos -->
+            <div class="flex items-center gap-4 text-sm bg-slate-900 p-2 rounded-lg border border-slate-800">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-green-500 animate-ping"></span>
+                    <span class="font-mono text-xs text-slate-300">SISTEMA OK</span>
+                </div>
+                <div class="h-4 w-px bg-slate-800"></div>
+                <div>
+                    <span class="text-slate-400 text-xs">Pontuação:</span>
+                    <span id="score" class="font-bold text-amber-400">100 pts</span>
+                </div>
+                <div class="h-4 w-px bg-slate-800"></div>
+                <div>
+                    <span class="text-slate-400 text-xs">Cofre de Multas:</span>
+                    <span id="cash" class="font-bold text-emerald-400">0.00 €</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Layout Principal -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- COLUNA ESQUERDA: Janela de Visualização, Mapa da Linha e Controlos (7 colunas) -->
+        <section class="lg:col-span-7 flex flex-col gap-6">
+            
+            <!-- Vista da Cabine (Simulador Visual) -->
+            <div class="bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl relative">
+                <div class="p-3 bg-slate-900/80 border-b border-slate-800 flex items-center justify-between">
+                    <span class="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                        <i data-lucide="eye" class="w-3.5 h-3.5 text-amber-500"></i> Vista da Carruagem / Janela
+                    </span>
+                    <span id="station-indicator" class="text-xs font-mono px-2 py-0.5 bg-slate-800 text-amber-300 rounded border border-amber-500/20">
+                        Parado em: Lisboa Santa Apolónia
+                    </span>
+                </div>
+
+                <!-- Janela de Paisagem Dinâmica -->
+                <div id="scenery-window" class="h-40 bg-sky-900 relative overflow-hidden flex items-end" style="background: linear-gradient(to bottom, #0f172a, #1e293b);">
+                    <!-- Estrelas / Céu de Fundo -->
+                    <div class="absolute inset-0 opacity-40 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:16px_16px]"></div>
+                    
+                    <!-- Montanhas / Paisagem Rolante -->
+                    <div id="landscape-far" class="absolute inset-0 bg-repeat-x opacity-30 pointer-events-none" 
+                         style="background-image: url('data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'100\' height=\'100\' viewBox=\'0 0 100 100\'><polygon points=\'0,100 30,40 50,70 80,30 100,100\' fill=\'%23475569\'/></svg>'); background-size: 200px 100%; background-position: bottom;"></div>
+                    
+                    <div id="landscape-near" class="absolute inset-0 bg-repeat-x opacity-50 pointer-events-none" 
+                         style="background-image: url('data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'100\' height=\'100\' viewBox=\'0 0 100 100\'><polygon points=\'0,100 20,60 40,80 70,50 100,100\' fill=\'%23334155\'/></svg>'); background-size: 150px 100%; background-position: bottom;"></div>
+
+                    <!-- Linha da Estação / Cais -->
+                    <div id="platform" class="absolute bottom-0 w-full h-8 bg-slate-600 border-t-2 border-amber-500 transition-transform duration-1000 transform translate-y-0">
+                        <div class="absolute top-1 w-full h-1 bg-yellow-400 opacity-60 repeating-linear"></div>
+                        <span id="platform-sign" class="absolute bottom-2 left-10 bg-slate-900 border border-slate-700 px-2 py-0.5 rounded text-[10px] text-amber-400 font-mono">ESTAÇÃO</span>
+                    </div>
+
+                    <!-- Trilhos -->
+                    <div class="absolute bottom-0 left-0 right-0 h-1.5 bg-slate-800"></div>
+
+                    <!-- Indicador de Velocidade -->
+                    <div class="absolute top-3 left-3 bg-slate-900/90 backdrop-blur-md border border-slate-800 p-2 rounded-lg text-center min-w-[70px] shadow-md">
+                        <div class="text-[10px] text-slate-400 uppercase tracking-wider font-bold">Velocidade</div>
+                        <div id="speedometer" class="text-2xl font-black text-amber-500 font-mono">0</div>
+                        <div class="text-[8px] text-slate-500 uppercase">km/h</div>
+                    </div>
+
+                    <!-- Indicador Físico de Portas Abertas -->
+                    <div class="absolute top-3 right-3 flex gap-2">
+                        <div id="door-light-left" class="bg-red-500/30 border border-red-500 text-red-500 text-[10px] font-bold px-2 py-1 rounded flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></span> PORTA E
+                        </div>
+                        <div id="door-light-right" class="bg-red-500/30 border border-red-500 text-red-500 text-[10px] font-bold px-2 py-1 rounded flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></span> PORTA D
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Esquema Físico das Portas (Simulador) -->
+                <div class="p-3 bg-slate-900 flex justify-between items-center gap-6 border-t border-slate-800">
+                    <div class="text-[11px] text-slate-400 max-w-[180px]">
+                        <span class="font-bold text-slate-200 block mb-0.5">Segurança de Portas</span>
+                        Bloqueio automático ativo durante a marcha.
+                    </div>
+                    
+                    <!-- Simulador de Portas Deslizantes -->
+                    <div class="flex-1 max-w-[160px] h-10 bg-slate-950 border border-slate-800 rounded-lg p-1 flex relative overflow-hidden">
+                        <div id="door-l" class="door-left w-1/2 h-full bg-slate-800 border-r border-slate-950 flex items-center justify-end pr-1 text-slate-600 text-xs">◀</div>
+                        <div id="door-r" class="door-right w-1/2 h-full bg-slate-800 border-l border-slate-950 flex items-center justify-start pl-1 text-slate-600 text-xs">▶</div>
+                    </div>
+
+                    <div id="door-lock-status" class="px-2.5 py-1 bg-green-500/10 border border-green-500/20 text-green-400 rounded-lg text-[11px] font-mono">
+                        Portas Trancadas
+                    </div>
+                </div>
+            </div>
+
+            <!-- NOVO: Mapa Dinâmico da Linha do Norte -->
+            <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800 shadow-2xl flex flex-col gap-3">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <h3 class="font-bold text-xs tracking-wider uppercase text-slate-300 flex items-center gap-1.5">
+                        <i data-lucide="map" class="w-4 h-4 text-amber-500"></i> Monitor da Linha (Lisboa ➜ Porto)
+                    </h3>
+                    <span id="line-help-text" class="text-[10px] text-slate-400 font-mono">Seleciona um passageiro para ver o trajeto do bilhete</span>
+                </div>
+
+                <!-- Linha do Comboio Interativa -->
+                <div class="overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-slate-800">
+                    <div class="min-w-[620px] p-4 relative flex items-center justify-between select-none" id="station-line-wrapper">
+                        <!-- Linha de Fundo (Cinza padrão) -->
+                        <div class="absolute left-6 right-6 h-1 bg-slate-800 rounded z-0"></div>
+                        
+                        <!-- Linha de Progresso/Viagem do Passageiro Selecionado (Dinamizada por JS) -->
+                        <div id="passenger-trip-line" class="absolute h-1 bg-amber-500 shadow-[0_0_8px_#f59e0b] rounded z-10 transition-all duration-300" style="left: 0; width: 0; opacity: 0;"></div>
+
+                        <!-- Estações Geradas Dinamicamente por JS -->
+                        <!-- Cada estação será um ponto com ícone e texto vertical/horizontal -->
+                        <div id="stations-nodes-container" class="w-full flex justify-between items-center z-20 relative">
+                            <!-- Inserido dinamicamente pelo JavaScript -->
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Legenda Interativa -->
+                <div class="flex flex-wrap items-center gap-4 text-[10px] text-slate-500 border-t border-slate-900 pt-2 font-mono">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-slate-800 border border-slate-700 block"></span> Estação da Linha
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-full bg-amber-500 text-slate-950 flex items-center justify-center text-[9px] font-bold"><i data-lucide="train" class="w-3 h-3"></i></span> Comboio (Posição Atual)
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-full bg-green-500 border border-emerald-300 block animate-pulse"></span> Origem do Passageiro
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-full bg-red-500 border border-rose-300 block animate-pulse"></span> Destino do Passageiro
+                    </div>
+                </div>
+            </div>
+
+            <!-- Painel de Botões de Controlo Físico -->
+            <div class="bg-slate-950 p-5 rounded-2xl border border-slate-800 shadow-2xl flex flex-col gap-4">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <h3 class="font-bold text-xs tracking-wider uppercase text-slate-300 flex items-center gap-1.5">
+                        <i data-lucide="sliders" class="w-4 h-4 text-amber-500"></i> Consola Central de Comando
+                    </h3>
+                </div>
+
+                <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+                    
+                    <!-- Botão: Abrir Portas -->
+                    <button id="btn-open-doors" onclick="triggerOpenDoors()" class="group bg-emerald-950 hover:bg-emerald-900 text-emerald-400 border border-emerald-800 p-3 rounded-xl flex flex-col items-center gap-1.5 transition duration-150 active:scale-95">
+                        <div class="p-2 bg-emerald-900/50 group-hover:bg-emerald-800 rounded-lg">
+                            <i data-lucide="door-open" class="w-5 h-5"></i>
+                        </div>
+                        <span class="font-bold text-[11px] uppercase tracking-wider">Abrir Portas</span>
+                        <span class="text-[8px] text-emerald-500/80">Apenas parado</span>
+                    </button>
+
+                    <!-- Botão: Fechar Portas -->
+                    <button id="btn-close-doors" onclick="triggerCloseDoors()" class="group bg-amber-950 hover:bg-amber-900 text-amber-400 border border-amber-800 p-3 rounded-xl flex flex-col items-center gap-1.5 transition duration-150 active:scale-95">
+                        <div class="p-2 bg-amber-900/50 group-hover:bg-amber-800 rounded-lg">
+                            <i data-lucide="door-closed" class="w-5 h-5"></i>
+                        </div>
+                        <span class="font-bold text-[11px] uppercase tracking-wider">Fechar Portas</span>
+                        <span class="text-[8px] text-amber-500/80">Sinal sonoro ativo</span>
+                    </button>
+
+                    <!-- Botão: Apitar / Sinal de Partida -->
+                    <button onclick="triggerHorn()" class="group bg-blue-950 hover:bg-blue-900 text-blue-400 border border-blue-800 p-3 rounded-xl flex flex-col items-center gap-1.5 transition duration-150 active:scale-95">
+                        <div class="p-2 bg-blue-900/50 group-hover:bg-blue-800 rounded-lg">
+                            <i data-lucide="volume-2" class="w-5 h-5"></i>
+                        </div>
+                        <span class="font-bold text-[11px] uppercase tracking-wider">Apito Partida</span>
+                        <span class="text-[8px] text-blue-500/80">Avisar a estação</span>
+                    </button>
+
+                    <!-- Botão: Mandar Andar (Acelerar) -->
+                    <button id="btn-go" onclick="triggerGo()" class="group bg-slate-900 hover:bg-slate-800 text-slate-100 border border-slate-700 p-3 rounded-xl flex flex-col items-center gap-1.5 transition duration-150 active:scale-95">
+                        <div class="p-2 bg-slate-800 group-hover:bg-slate-700 rounded-lg text-emerald-400">
+                            <i data-lucide="play" class="w-5 h-5"></i>
+                        </div>
+                        <span class="font-bold text-[11px] uppercase tracking-wider">Mandar Andar</span>
+                        <span class="text-[8px] text-slate-400">Iniciar Marcha</span>
+                    </button>
+
+                    <!-- Botão: Mandar Parar (Travar) -->
+                    <button id="btn-stop" onclick="triggerStop()" class="group bg-slate-900 hover:bg-slate-800 text-slate-100 border border-slate-700 p-3 rounded-xl flex flex-col items-center gap-1.5 transition duration-150 active:scale-95">
+                        <div class="p-2 bg-slate-800 group-hover:bg-slate-700 rounded-lg text-amber-500">
+                            <i data-lucide="square" class="w-5 h-5"></i>
+                        </div>
+                        <span class="font-bold text-[11px] uppercase tracking-wider">Mandar Parar</span>
+                        <span class="text-[8px] text-slate-400">Travar na Estação</span>
+                    </button>
+
+                    <!-- Botão: Emergência -->
+                    <button onclick="triggerEmergency()" class="group bg-red-950 hover:bg-red-900 text-red-400 border border-red-800 p-3 rounded-xl flex flex-col items-center gap-1.5 transition duration-150 active:scale-95">
+                        <div class="p-2 bg-red-900/50 group-hover:bg-red-800 rounded-lg">
+                            <i data-lucide="octagon" class="w-5 h-5"></i>
+                        </div>
+                        <span class="font-bold text-[11px] uppercase tracking-wider">Travão Emerg.</span>
+                        <span class="text-[8px] text-red-500/80">Paragem de Força</span>
+                    </button>
+
+                </div>
+            </div>
+
+            <!-- Diário de Bordo do Revisor (Histórico de logs) -->
+            <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800 flex-1 flex flex-col min-h-[120px] shadow-lg">
+                <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center justify-between border-b border-slate-800 pb-1.5">
+                    <span class="flex items-center gap-1.5"><i data-lucide="clipboard-list" class="w-3.5 h-3.5 text-slate-400"></i> Diário de Bordo do Revisor</span>
+                    <button onclick="clearLogs()" class="text-[9px] text-slate-500 hover:text-slate-300 uppercase">Limpar</button>
+                </div>
+                <div id="log-box" class="flex-1 overflow-y-auto max-h-36 text-[11px] font-mono space-y-1 text-slate-400 pr-1">
+                    <div class="text-slate-500">[SISTEMA] Painel do Revisor ativo e sincronizado com a Linha do Norte.</div>
+                    <div class="text-amber-400">[AVISO] Comboio pronto para iniciar viagem a partir de Lisboa Santa Apolónia.</div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- COLUNA DIREITA: Área de Fiscalização de Passageiros (5 colunas) -->
+        <section class="lg:col-span-5 flex flex-col gap-6">
+            
+            <!-- Bilheteira / Terminal Inteligente do Revisor -->
+            <div class="bg-slate-950 p-5 rounded-2xl border border-slate-800 shadow-2xl flex flex-col gap-4 flex-1">
+                <div class="border-b border-slate-800 pb-3 flex items-center justify-between">
+                    <div>
+                        <h3 class="font-bold text-sm tracking-wider uppercase text-slate-300 flex items-center gap-1.5">
+                            <i data-lucide="users" class="w-4 h-4 text-amber-500"></i> Passageiros na Carruagem
+                        </h3>
+                        <p class="text-xs text-slate-500">Seleciona para analisar a rota do seu bilhete</p>
+                    </div>
+                    <span id="pax-counter" class="text-xs bg-slate-900 border border-slate-800 px-2 py-1 rounded text-slate-300 font-mono">0/0 Fiscalizados</span>
+                </div>
+
+                <!-- Grelha de Passageiros na Carruagem -->
+                <div id="passengers-grid" class="grid grid-cols-2 gap-3 overflow-y-auto max-h-[220px] p-1">
+                    <!-- Gerado dinamicamente via JS -->
+                </div>
+
+                <!-- Painel de Inspeção Ativo (Detalhe do passageiro selecionado) -->
+                <div id="inspector-terminal" class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex flex-col gap-3 min-h-[220px] justify-between shadow-inner">
+                    <div id="inspector-placeholder" class="flex flex-col items-center justify-center text-center py-10 text-slate-500 gap-2">
+                        <i data-lucide="scan-face" class="w-10 h-10 opacity-40"></i>
+                        <p class="text-xs">Seleciona um passageiro acima para iniciar a fiscalização de rota.</p>
+                    </div>
+                    
+                    <div id="inspector-content" class="hidden flex-col gap-3">
+                        <div class="flex items-start justify-between">
+                            <div>
+                                <h4 id="inspect-name" class="font-bold text-slate-200">Nome do Passageiro</h4>
+                                <p id="inspect-seat" class="text-xs text-slate-400">Lugar --</p>
+                            </div>
+                            <div id="inspect-ticket-badge" class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider">
+                                POR ANALISAR
+                            </div>
+                        </div>
+
+                        <!-- Estado Declarado do Bilhete -->
+                        <div class="bg-slate-950 p-3 rounded border border-slate-800 text-xs font-mono flex flex-col gap-1.5">
+                            <div class="flex justify-between text-slate-500">
+                                <span>Origem:</span>
+                                <span class="text-emerald-400 font-bold" id="inspect-origin">Estação A</span>
+                            </div>
+                            <div class="flex justify-between text-slate-500">
+                                <span>Destino:</span>
+                                <span class="text-rose-400 font-bold" id="inspect-destination">Estação B</span>
+                            </div>
+                            <div class="flex justify-between text-slate-500 border-t border-slate-900 pt-1.5">
+                                <span>Tarifa:</span>
+                                <span class="text-amber-400" id="inspect-fare">Classe Turística</span>
+                            </div>
+                            <div class="flex justify-between text-slate-500">
+                                <span>Estado Declarado:</span>
+                                <span class="text-slate-300" id="inspect-declared-status">Válido</span>
+                            </div>
+                        </div>
+
+                        <!-- Ações do Revisor -->
+                        <div class="flex flex-col gap-2 pt-1">
+                            <div class="flex gap-2">
+                                <button onclick="paxAction('validate')" id="btn-validate" class="flex-1 bg-green-900/40 hover:bg-green-900 border border-green-800 text-green-300 py-2 rounded-lg text-xs font-bold transition duration-150">
+                                    Validar Viagem
+                                </button>
+                                <button onclick="paxAction('fine')" id="btn-fine" class="flex-1 bg-red-950 hover:bg-red-900 border border-red-800 text-red-300 py-2 rounded-lg text-xs font-bold transition duration-150">
+                                    Multar (120€)
+                                </button>
+                            </div>
+                            <button onclick="paxAction('forgive')" id="btn-forgive" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 py-2 rounded-lg text-xs font-bold transition duration-150">
+                                Avisar / Perdoar Passageiro
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Manual e Regras de Validação -->
+            <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800 text-xs text-slate-400">
+                <span class="font-bold text-slate-300 flex items-center gap-1 mb-1.5">
+                    <i data-lucide="info" class="w-4 h-4 text-amber-500"></i> Código de Fiscalização do Revisor
+                </span>
+                <p class="mb-2 text-slate-400 leading-relaxed">
+                    Usa o <strong>Monitor da Linha</strong> para verificar se o trajeto pago (trecho brilhante) coincide com a posição atual do comboio:
+                </p>
+                <ul class="list-disc pl-4 space-y-1 text-slate-400">
+                    <li><strong class="text-emerald-400">Válido:</strong> Se a posição atual do comboio estiver dentro do percurso pago.</li>
+                    <li><strong class="text-amber-400">Inválido/Antes de tempo:</strong> Se o comboio ainda não chegou à estação de origem.</li>
+                    <li><strong class="text-rose-400">Expirado/Depois de tempo:</strong> Se o comboio já ultrapassou a estação de destino do passageiro.</li>
+                </ul>
+            </div>
+            
+        </section>
+
+    </main>
+
+    <!-- Rodapé -->
+    <footer class="bg-slate-950 border-t border-slate-800 py-3 text-center text-xs text-slate-500">
+        <p>© 2026 Simulador Ferroviário do Revisor. Desenhado para a Linha do Norte portuguesa.</p>
+    </footer>
+
+    <!-- SISTEMA DE NOTIFICAÇÃO CUSTOMIZADO -->
+    <div id="toast" class="fixed bottom-6 right-6 bg-amber-500 text-slate-950 px-4 py-3 rounded-xl shadow-2xl font-bold text-sm transform translate-y-20 opacity-0 transition duration-300 flex items-center gap-2 z-50">
+        <i data-lucide="bell" class="w-5 h-5"></i>
+        <span id="toast-message">Mensagem do Sistema</span>
+    </div>
+
+    <!-- SCRIPT PRINCIPAL -->
+    <script>
+        // Estações oficiais da simulação (Linha do Norte)
+        const STATIONS = [
+            "Lisboa Santa Apolónia",
+            "Vila Franca de Xira",
+            "Santarém",
+            "Entroncamento",
+            "Coimbra-B",
+            "Aveiro",
+            "Porto-Campanhã"
+        ];
+
+        // Estado Global da Aplicação
+        let trainState = {
+            currentStationIdx: 0,
+            speed: 0,
+            targetSpeed: 0,
+            doorsOpen: false,
+            doorWarningActive: false,
+            hornActive: false,
+            passengers: [],
+            score: 100,
+            cashCollected: 0,
+            currentPaxSelected: null,
+            distanceToNextStation: 100, // metros fictícios para a viagem entre estações
+            moving: false
+        };
+
+        // Dados de preenchimento dos passageiros
+        const PASSENGER_NAMES = [
+            "Maria Silva", "António Santos", "Isabel Rodrigues", "Rui Moreira", 
+            "Carla Fonseca", "Carlos Azevedo", "Leonor Pinto", "Vasco Fernandes", 
+            "Inês Barbosa", "Mariana Sousa", "Gustavo Costa", "Cláudia Martins", 
+            "Diogo Oliveira", "Beatriz Mendes", "João Pereira", "Sofia Gouveia"
+        ];
+
+        const FARE_TYPES = ["Tarifa Inteira", "Passe Estudante", "Sénior (+65)", "Bilhete Jovem", "Sem Título"];
+
+        // Inicialização de Áudio Web Audio API (Sons de aviso e apito)
+        let audioCtx = null;
+
+        function getAudioContext() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            return audioCtx;
+        }
+
+        // Som de aviso clássico das portas (bips curtos)
+        function playDoorWarningSound() {
+            const ctx = getAudioContext();
+            if (!ctx) return;
+            
+            let time = ctx.currentTime;
+            for (let i = 0; i < 4; i++) {
+                let osc = ctx.createOscillator();
+                let gainNode = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1000, time + (i * 0.4));
+                gainNode.gain.setValueAtTime(0, time + (i * 0.4));
+                gainNode.gain.linearRampToValueAtTime(0.15, time + (i * 0.4) + 0.05);
+                gainNode.gain.linearRampToValueAtTime(0, time + (i * 0.4) + 0.3);
+                
+                osc.connect(gainNode);
+                gainNode.connect(ctx.destination);
+                osc.start(time + (i * 0.4));
+                osc.stop(time + (i * 0.4) + 0.3);
+            }
+        }
+
+        // Apito físico do Revisor
+        function playWhistleSound() {
+            const ctx = getAudioContext();
+            if (!ctx) return;
+
+            let osc = ctx.createOscillator();
+            let gainNode = ctx.createGain();
+            
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(1800, ctx.currentTime);
+            osc.frequency.linearRampToValueAtTime(1850, ctx.currentTime + 0.1);
+            osc.frequency.linearRampToValueAtTime(1780, ctx.currentTime + 0.3);
+            osc.frequency.linearRampToValueAtTime(1820, ctx.currentTime + 0.6);
+
+            gainNode.gain.setValueAtTime(0, ctx.currentTime);
+            gainNode.gain.linearRampToValueAtTime(0.2, ctx.currentTime + 0.05);
+            gainNode.gain.linearRampToValueAtTime(0.2, ctx.currentTime + 0.7);
+            gainNode.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.9);
+
+            osc.connect(gainNode);
+            gainNode.connect(ctx.destination);
+            
+            osc.start();
+            osc.stop(ctx.currentTime + 0.9);
+        }
+
+        // Chiar de carris para travagem brusca/emergência
+        function playEmergencyScreech() {
+            const ctx = getAudioContext();
+            if (!ctx) return;
+
+            let osc = ctx.createOscillator();
+            let gainNode = ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(300, ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(1400, ctx.currentTime + 1.2);
+
+            let filter = ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.value = 1100;
+
+            gainNode.gain.setValueAtTime(0, ctx.currentTime);
+            gainNode.gain.linearRampToValueAtTime(0.08, ctx.currentTime + 0.1);
+            gainNode.gain.linearRampToValueAtTime(0, ctx.currentTime + 1.5);
+
+            osc.connect(filter);
+            filter.connect(gainNode);
+            gainNode.connect(ctx.destination);
+
+            osc.start();
+            osc.stop(ctx.currentTime + 1.5);
+        }
+
+        // Arrancar Simulador
+        window.onload = function() {
+            lucide.createIcons();
+            generatePassengers();
+            renderPassengers();
+            renderStationMap();
+            updateUI();
+            
+            // Ciclo de física contínua a cada 100ms
+            setInterval(updatePhysics, 100);
+        };
+
+        // Gerar Passageiros Aleatórios com Percursos Reais
+        function generatePassengers() {
+            trainState.passengers = [];
+            let count = 8;
+            for (let i = 0; i < count; i++) {
+                let name = PASSENGER_NAMES[Math.floor(Math.random() * PASSENGER_NAMES.length)];
+                let seat = (i + 1) + (Math.random() > 0.5 ? 'A' : 'B');
+                let fare = FARE_TYPES[Math.floor(Math.random() * FARE_TYPES.length)];
+                
+                // Escolher percurso de forma lógica
+                // Para tornar o jogo interessante, criamos passageiros com origens e destinos diferentes
+                let originIdx = Math.floor(Math.random() * (STATIONS.length - 1));
+                let destIdx = originIdx + 1 + Math.floor(Math.random() * (STATIONS.length - 1 - originIdx));
+                
+                // De vez em quando, gerar um passageiro "em contra-mão" ou que viajou a mais/menos
+                let randomType = Math.random();
+                let realStatus = "Válido"; // Resposta lógica esperada
+                
+                if (fare === "Sem Título") {
+                    realStatus = "Sem Bilhete";
+                } else if (randomType > 0.75) {
+                    // O passageiro tem bilhete para um destino que já passou relativamente à posição atual do comboio
+                    // Vamos forçar o destino a ser anterior à paragem atual se o comboio já tiver avançado
+                    if (trainState.currentStationIdx > 0) {
+                        destIdx = Math.floor(Math.random() * trainState.currentStationIdx);
+                        originIdx = Math.max(0, destIdx - 1);
+                        realStatus = "Expirado";
+                    }
+                } else if (randomType > 0.6 && randomType <= 0.75) {
+                    // O passageiro entrou demasiado cedo, a origem do seu bilhete é mais à frente
+                    if (trainState.currentStationIdx < STATIONS.length - 2) {
+                        originIdx = trainState.currentStationIdx + 1;
+                        destIdx = Math.min(STATIONS.length - 1, originIdx + 1);
+                        realStatus = "Inválido (Antes de Tempo)";
+                    }
+                }
+
+                trainState.passengers.push({
+                    id: i,
+                    name: name,
+                    seat: seat,
+                    fare: fare,
+                    originIdx: originIdx,
+                    destIdx: destIdx,
+                    route: `${STATIONS[originIdx]} ➜ ${STATIONS[destIdx]}`,
+                    realStatus: realStatus, // Situação real do bilhete comparada com a posição do comboio
+                    inspected: false,
+                    inspectionResult: null
+                });
+            }
+        }
+
+        // Desenhar e Atualizar o Mapa Físico da Linha do Norte
+        function renderStationMap() {
+            const container = document.getElementById('stations-nodes-container');
+            container.innerHTML = '';
+
+            const p = trainState.currentPaxSelected;
+
+            // Calcular percentagem e posições para desenhar a linha brilhante de viagem do passageiro
+            const lineProgress = document.getElementById('passenger-trip-line');
+            if (p) {
+                const totalStations = STATIONS.length - 1;
+                const minIdx = Math.min(p.originIdx, p.destIdx);
+                const maxIdx = Math.max(p.originIdx, p.destIdx);
+                
+                // Converter os índices em percentagem de largura
+                const startPercent = (minIdx / totalStations) * 100;
+                const endPercent = (maxIdx / totalStations) * 100;
+                
+                lineProgress.style.left = `calc(${startPercent}% + 1.25rem)`;
+                lineProgress.style.width = `calc(${endPercent - startPercent}% - 2.5rem)`;
+                lineProgress.style.opacity = "1";
+            } else {
+                lineProgress.style.opacity = "0";
+                lineProgress.style.width = "0";
+            }
+
+            // Gerar cada nó de estação
+            STATIONS.forEach((station, idx) => {
+                const node = document.createElement('div');
+                node.className = "flex flex-col items-center relative select-none flex-1";
+
+                let ringClass = "bg-slate-900 border-slate-700 text-slate-500";
+                let textClass = "text-slate-400";
+                let labelExtra = "";
+                let indicatorNode = "";
+
+                const isCurrentTrain = (idx === trainState.currentStationIdx);
+                const isOrigin = p && (idx === p.originIdx);
+                const isDest = p && (idx === p.destIdx);
+                const inRoute = p && (idx >= Math.min(p.originIdx, p.destIdx) && idx <= Math.max(p.originIdx, p.destIdx));
+
+                // Estilos de destaque para cada situação
+                if (isCurrentTrain) {
+                    ringClass = "bg-amber-500 border-amber-300 text-slate-950 scale-125 z-30 shadow-[0_0_12px_#f59e0b]";
+                    textClass = "text-amber-400 font-bold";
+                    indicatorNode = `<span class="absolute -top-6 bg-amber-500 text-slate-950 rounded-full p-1 shadow-md text-[9px] animate-bounce"><i data-lucide="train" class="w-3.5 h-3.5"></i></span>`;
+                } else if (isOrigin) {
+                    ringClass = "bg-green-600 border-emerald-400 text-white scale-110 z-30 animate-pulse shadow-[0_0_8px_#10b981]";
+                    textClass = "text-green-400 font-bold";
+                    labelExtra = `<span class="text-[8px] bg-green-950/80 border border-green-800 text-green-400 px-1 rounded block mt-0.5 uppercase">DE ONDE IA</span>`;
+                } else if (isDest) {
+                    ringClass = "bg-red-600 border-rose-400 text-white scale-110 z-30 animate-pulse shadow-[0_0_8px_#ef4444]";
+                    textClass = "text-red-400 font-bold";
+                    labelExtra = `<span class="text-[8px] bg-red-950/80 border border-red-800 text-red-400 px-1 rounded block mt-0.5 uppercase">ATÉ ONDE IA</span>`;
+                } else if (inRoute) {
+                    ringClass = "bg-slate-900 border-amber-500 text-amber-500 shadow-[0_0_4px_rgba(245,158,11,0.5)]";
+                    textClass = "text-amber-200/90";
+                }
+
+                // Nome abreviado para caber melhor em ecrãs móveis
+                let displayName = station.replace("Lisboa ", "L. ").replace("Porto-", "P. ");
+
+                node.innerHTML = `
+                    ${indicatorNode}
+                    <div class="w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-300 ${ringClass}">
+                        <span class="text-[9px] font-mono">${idx + 1}</span>
+                    </div>
+                    <div class="absolute top-6 flex flex-col items-center w-24 text-center mt-1 pointer-events-none">
+                        <span class="text-[10px] font-medium leading-tight truncate w-full ${textClass}">${displayName}</span>
+                        ${labelExtra}
+                    </div>
+                `;
+                container.appendChild(node);
+            });
+            
+            lucide.createIcons();
+        }
+
+        // Renderizar Grelha de Passageiros na Direita
+        function renderPassengers() {
+            const grid = document.getElementById('passengers-grid');
+            grid.innerHTML = '';
+
+            trainState.passengers.forEach(p => {
+                let statusColor = "bg-slate-800 border-slate-700 text-slate-300";
+                let statusLabel = `<i data-lucide="user" class="w-3.5 h-3.5"></i> Lugar ${p.seat}`;
+                
+                if (p.inspected) {
+                    if (p.inspectionResult === 'valid') {
+                        statusColor = "bg-emerald-950/40 border-emerald-800 text-emerald-400";
+                        statusLabel = `<i data-lucide="check" class="w-3.5 h-3.5"></i> Validado`;
+                    } else if (p.inspectionResult === 'fined') {
+                        statusColor = "bg-red-950/40 border-red-800 text-red-400";
+                        statusLabel = `<i data-lucide="stamp" class="w-3.5 h-3.5"></i> Multado`;
+                    } else if (p.inspectionResult === 'forgiven') {
+                        statusColor = "bg-sky-950/40 border-sky-800 text-sky-400";
+                        statusLabel = `<i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> Avisado`;
+                    }
+                } else if (trainState.currentPaxSelected && trainState.currentPaxSelected.id === p.id) {
+                    statusColor = "border-amber-500 bg-slate-900 ring-2 ring-amber-500/30 text-amber-300";
+                }
+
+                const card = document.createElement('button');
+                card.className = `p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all duration-150 hover:scale-[1.02] active:scale-95 ${statusColor}`;
+                card.onclick = () => selectPassenger(p.id);
+                card.innerHTML = `
+                    <div class="font-bold text-[11px] truncate w-full">${p.name}</div>
+                    <div class="flex items-center gap-1.5 text-[10px] mt-2 opacity-90 font-mono">
+                        ${statusLabel}
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+            lucide.createIcons();
+
+            // Atualizar o contador de passageiros
+            const inspectedCount = trainState.passengers.filter(p => p.inspected).length;
+            document.getElementById('pax-counter').textContent = `${inspectedCount}/${trainState.passengers.length} Fiscalizados`;
+        }
+
+        // Selecionar passageiro para ver no terminal e destacar no mapa
+        function selectPassenger(id) {
+            getAudioContext();
+            const p = trainState.passengers.find(x => x.id === id);
+            trainState.currentPaxSelected = p;
+
+            // Mudar UI do terminal do inspetor
+            document.getElementById('inspector-placeholder').classList.add('hidden');
+            const content = document.getElementById('inspector-content');
+            content.classList.remove('hidden');
+
+            document.getElementById('inspect-name').textContent = p.name;
+            document.getElementById('inspect-seat').textContent = `Lugar ${p.seat}`;
+            document.getElementById('inspect-origin').textContent = STATIONS[p.originIdx];
+            document.getElementById('inspect-destination').textContent = STATIONS[p.destIdx];
+            document.getElementById('inspect-fare').textContent = p.fare;
+            document.getElementById('inspect-declared-status').textContent = p.fare === "Sem Título" ? "Sem Bilhete" : "Apresenta Bilhete";
+
+            // Mostrar estado de verificação
+            const badge = document.getElementById('inspect-ticket-badge');
+            if (p.inspected) {
+                badge.textContent = `Fiscalizado (${p.inspectionResult === 'valid' ? 'Validado' : p.inspectionResult === 'fined' ? 'Multado' : 'Avisado'})`;
+                badge.className = "px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-800 text-slate-400";
+                document.querySelectorAll('#inspector-terminal button').forEach(b => b.disabled = true);
+            } else {
+                badge.textContent = "Sob Fiscalização";
+                badge.className = "px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500 text-slate-950 animate-pulse";
+                document.querySelectorAll('#inspector-terminal button').forEach(b => b.disabled = false);
+            }
+
+            // Explicar no texto de suporte do mapa o trajeto selecionado
+            document.getElementById('line-help-text').textContent = `Trajeto de ${p.name}: ${STATIONS[p.originIdx]} ➜ ${STATIONS[p.destIdx]}`;
+
+            // Re-renderizar mapa e grelha para mostrar os novos destaques
+            renderStationMap();
+            renderPassengers();
+        }
+
+        // Ações de Validação de Viagem
+        function paxAction(action) {
+            const p = trainState.currentPaxSelected;
+            if (!p || p.inspected) return;
+
+            p.inspected = true;
+            p.inspectionResult = action;
+
+            // Determinar o estado lógico de conformidade da viagem relativamente à posição atual do comboio
+            let isTravelValid = false;
+            let currentIdx = trainState.currentStationIdx;
+
+            // Regra lógica: O comboio tem de estar algures entre a origem e o destino da viagem
+            if (currentIdx >= p.originIdx && currentIdx <= p.destIdx) {
+                isTravelValid = true;
+            }
+
+            const hasTicket = (p.fare !== "Sem Título");
+
+            if (action === 'validate') {
+                if (isTravelValid && hasTicket) {
+                    addLog(`[FISCALIZAÇÃO] Validada a viagem de ${p.name}. Comboio no percurso correto.`);
+                    trainState.score += 20;
+                    showToast("Viagem Válida! Bom trabalho.", "success");
+                } else {
+                    let erroMsg = "";
+                    if (!hasTicket) erroMsg = "Não tem bilhete";
+                    else if (currentIdx < p.originIdx) erroMsg = "Viagem ainda não se iniciou (Antes de tempo)";
+                    else if (currentIdx > p.destIdx) erroMsg = "O bilhete já expirou (Depois de tempo)";
+                    
+                    addLog(`[ERRO REVISOR] Validaste um trajeto incorreto para ${p.name}! Motivo: ${erroMsg}.`);
+                    trainState.score = Math.max(0, trainState.score - 30);
+                    showToast(`Falhaste! O percurso era inválido (${erroMsg}).`, "error");
+                }
+            } else if (action === 'fine') {
+                if (!isTravelValid || !hasTicket) {
+                    addLog(`[MULTA] Emitida multa (120€) a ${p.name}. Posição atual fora do trajeto contratado.`);
+                    trainState.cashCollected += 120;
+                    trainState.score += 25;
+                    showToast("Multa aplicada corretamente! +120€", "success");
+                } else {
+                    addLog(`[ERRO REVISOR] Multaste indevidamente ${p.name}! A viagem estava em conformidade no percurso.`);
+                    trainState.score = Math.max(0, trainState.score - 40);
+                    showToast("Multa Abusiva! Perdeste pontos.", "error");
+                }
+            } else if (action === 'forgive') {
+                if (!isTravelValid || !hasTicket) {
+                    addLog(`[AVISO] Perdoaste a infração de ${p.name}. Viagem estava fora de conformidade.`);
+                    trainState.score += 5; // Revisor compreensivo ganha poucos pontos de humanidade
+                    showToast("Passageiro avisado verbalmente.", "info");
+                } else {
+                    addLog(`[INFO] Diste um aviso desnecessário a ${p.name}. A viagem era totalmente legítima.`);
+                    showToast("Aviso desnecessário.", "info");
+                }
+            }
+
+            // Atualizar e refrescar o estado de seleção
+            selectPassenger(p.id);
+            updateUI();
+        }
+
+        // FÍSICA E DESLOCAÇÃO DO COMBOIO
+        function updatePhysics() {
+            // Ajustar velocidade gradualmente
+            if (trainState.speed < trainState.targetSpeed) {
+                trainState.speed = Math.min(trainState.targetSpeed, trainState.speed + 2);
+            } else if (trainState.speed > trainState.targetSpeed) {
+                trainState.speed = Math.max(trainState.targetSpeed, trainState.speed - 4);
+            }
+
+            if (trainState.speed > 0) {
+                trainState.distanceToNextStation -= (trainState.speed / 36);
+                trainState.moving = true;
+                
+                // Mudar velocidade de passagem da paisagem
+                const landscapeFar = document.getElementById('landscape-far');
+                const landscapeNear = document.getElementById('landscape-near');
+                const platform = document.getElementById('platform');
+
+                if (trainState.speed > 60) {
+                    landscapeFar.className = "absolute inset-0 bg-repeat-x opacity-30 pointer-events-none scenery-fast";
+                    landscapeNear.className = "absolute inset-0 bg-repeat-x opacity-50 pointer-events-none scenery-fast";
+                } else {
+                    landscapeFar.className = "absolute inset-0 bg-repeat-x opacity-30 pointer-events-none scenery-moving";
+                    landscapeNear.className = "absolute inset-0 bg-repeat-x opacity-50 pointer-events-none scenery-moving";
+                }
+
+                platform.style.transform = "translateY(50px)";
+                document.getElementById('scenery-window').classList.add('train-active');
+            } else {
+                trainState.moving = false;
+                document.getElementById('scenery-window').classList.remove('train-active');
+                document.getElementById('landscape-far').className = "absolute inset-0 bg-repeat-x opacity-30 pointer-events-none";
+                document.getElementById('landscape-near').className = "absolute inset-0 bg-repeat-x opacity-50 pointer-events-none";
+                
+                const platform = document.getElementById('platform');
+                platform.style.transform = "translateY(0)";
+            }
+
+            // Chegada à próxima paragem da Linha
+            if (trainState.distanceToNextStation <= 0 && trainState.moving) {
+                trainState.targetSpeed = 0;
+                trainState.speed = 0;
+                trainState.distanceToNextStation = 100; // Reset metros
+                
+                trainState.currentStationIdx = (trainState.currentStationIdx + 1) % STATIONS.length;
+                
+                addLog(`[CHEGADA] Comboio parou em: ${STATIONS[trainState.currentStationIdx]}.`);
+                showToast(`Chegada a: ${STATIONS[trainState.currentStationIdx]}`, "success");
+                
+                // Gerar novos passageiros que sobem nesta nova paragem!
+                generatePassengers();
+                renderPassengers();
+                
+                // Limpar painel do inspetor
+                document.getElementById('inspector-placeholder').classList.remove('hidden');
+                document.getElementById('inspector-content').classList.add('hidden');
+                trainState.currentPaxSelected = null;
+                document.getElementById('line-help-text').textContent = "Seleciona um passageiro para ver o trajeto do bilhete";
+
+                renderStationMap();
+                updateUI();
+            }
+
+            document.getElementById('speedometer').textContent = Math.round(trainState.speed);
+        }
+
+        // Atualizar Controlos e Indicadores de Estado
+        function updateUI() {
+            document.getElementById('score').textContent = `${trainState.score} pts`;
+            document.getElementById('cash').textContent = `${trainState.cashCollected.toFixed(2)} €`;
+            
+            const stationInd = document.getElementById('station-indicator');
+            if (trainState.speed === 0) {
+                stationInd.textContent = `Parado em: ${STATIONS[trainState.currentStationIdx]}`;
+                stationInd.className = "text-xs font-mono px-2 py-0.5 bg-emerald-950 text-emerald-400 rounded border border-emerald-500/20";
+                document.getElementById('platform-sign').textContent = STATIONS[trainState.currentStationIdx].toUpperCase();
+            } else {
+                stationInd.textContent = `Em trânsito na Linha do Norte...`;
+                stationInd.className = "text-xs font-mono px-2 py-0.5 bg-amber-950 text-amber-300 rounded border border-amber-500/20 animate-pulse";
+            }
+
+            const btnOpen = document.getElementById('btn-open-doors');
+            if (trainState.speed > 0) {
+                btnOpen.disabled = true;
+                btnOpen.classList.add('opacity-40', 'cursor-not-allowed');
+            } else {
+                btnOpen.disabled = false;
+                btnOpen.classList.remove('opacity-40', 'cursor-not-allowed');
+            }
+
+            // Fecho/Abertura das portas físicas deslizantes
+            const doorContainer = document.getElementById('door-l').parentElement;
+            const doorLock = document.getElementById('door-lock-status');
+            const lightL = document.getElementById('door-light-left');
+            const lightR = document.getElementById('door-light-right');
+
+            if (trainState.doorsOpen) {
+                doorContainer.classList.add('doors-open');
+                doorLock.textContent = "Portas Abertas";
+                doorLock.className = "px-2.5 py-1 bg-red-500/10 border border-red-500/20 text-red-400 rounded-lg text-[11px] font-mono animate-pulse";
+                
+                lightL.className = "bg-red-500/20 border border-red-500 text-red-500 text-[10px] font-bold px-2 py-1 rounded flex items-center gap-1 animate-pulse";
+                lightR.className = "bg-red-500/20 border border-red-500 text-red-500 text-[10px] font-bold px-2 py-1 rounded flex items-center gap-1 animate-pulse";
+            } else {
+                doorContainer.classList.remove('doors-open');
+                doorLock.textContent = "Portas Trancadas";
+                doorLock.className = "px-2.5 py-1 bg-green-500/10 border border-green-500/20 text-green-400 rounded-lg text-[11px] font-mono";
+
+                lightL.className = "bg-slate-900 border border-slate-700 text-slate-500 text-[10px] font-bold px-2 py-1 rounded flex items-center gap-1";
+                lightR.className = "bg-slate-900 border border-slate-700 text-slate-500 text-[10px] font-bold px-2 py-1 rounded flex items-center gap-1";
+            }
+        }
+
+        // COMANDOS DE CABINE
+        function triggerOpenDoors() {
+            getAudioContext();
+            if (trainState.speed > 0) {
+                addLog("[AVISO SEGURANÇA] Bloqueio físico ativo! Impossível abrir portas em andamento.");
+                showToast("Erro: Portas Bloqueadas!", "error");
+                return;
+            }
+
+            if (trainState.doorsOpen) return;
+
+            trainState.doorsOpen = true;
+            addLog(`[REVISOR] Portas abertas na estação de ${STATIONS[trainState.currentStationIdx]}.`);
+            showToast("Portas Abertas", "info");
+            updateUI();
+        }
+
+        function triggerCloseDoors() {
+            getAudioContext();
+            if (!trainState.doorsOpen) return;
+
+            addLog("[REVISOR] Sinal sonoro de aviso de fecho de portas acionado.");
+            playDoorWarningSound();
+            
+            setTimeout(() => {
+                trainState.doorsOpen = false;
+                addLog("[REVISOR] Portas totalmente trancadas em segurança.");
+                showToast("Portas Trancadas", "success");
+                updateUI();
+            }, 1500);
+        }
+
+        function triggerHorn() {
+            getAudioContext();
+            playWhistleSound();
+            addLog("[REVISOR] Apito de partida acionado. Pronto para marcha.");
+            showToast("Apito de Partida!", "info");
+        }
+
+        function triggerGo() {
+            getAudioContext();
+            if (trainState.doorsOpen) {
+                addLog("[AVISO REVISOR] Portas abertas! Tranque as portas antes de iniciar a marcha.");
+                showToast("Erro: Portas abertas!", "error");
+                return;
+            }
+
+            trainState.targetSpeed = 120;
+            addLog("[REVISOR] Aceleração autorizada. Rumo à próxima paragem.");
+            showToast("Comboio em aceleração...", "info");
+            updateUI();
+        }
+
+        function triggerStop() {
+            getAudioContext();
+            trainState.targetSpeed = 0;
+            addLog("[REVISOR] Desaceleração iniciada para entrada regulada na estação.");
+            showToast("A travar suavemente...", "info");
+            updateUI();
+        }
+
+        function triggerEmergency() {
+            getAudioContext();
+            playEmergencyScreech();
+            trainState.targetSpeed = 0;
+            trainState.speed = Math.max(0, trainState.speed - 60);
+            trainState.score = Math.max(0, trainState.score - 20);
+            
+            addLog("[TRAVÃO DE EMERGÊNCIA] Travagem brusca ativada na consola.");
+            showToast("TRAVÃO DE EMERGÊNCIA!", "error");
+            updateUI();
+        }
+
+        // Histórico de Diário
+        function addLog(message) {
+            const logBox = document.getElementById('log-box');
+            const time = new Date().toLocaleTimeString();
+            const logItem = document.createElement('div');
+            logItem.innerHTML = `<span class="text-slate-500">[${time}]</span> ${message}`;
+            logBox.appendChild(logItem);
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        function clearLogs() {
+            document.getElementById('log-box').innerHTML = '<div class="text-slate-500">[SISTEMA] Diário limpo. Operações ativas.</div>';
+        }
+
+        // Toasts
+        function showToast(message, type = "info") {
+            const toast = document.getElementById('toast');
+            const msgSpan = document.getElementById('toast-message');
+            msgSpan.textContent = message;
+            
+            if (type === "success") {
+                toast.className = "fixed bottom-6 right-6 bg-emerald-500 text-slate-950 px-4 py-3 rounded-xl shadow-2xl font-bold text-sm transform transition duration-300 flex items-center gap-2 z-50 opacity-100 translate-y-0";
+            } else if (type === "error") {
+                toast.className = "fixed bottom-6 right-6 bg-red-500 text-slate-100 px-4 py-3 rounded-xl shadow-2xl font-bold text-sm transform transition duration-300 flex items-center gap-2 z-50 opacity-100 translate-y-0";
+            } else {
+                toast.className = "fixed bottom-6 right-6 bg-amber-500 text-slate-950 px-4 py-3 rounded-xl shadow-2xl font-bold text-sm transform transition duration-300 flex items-center gap-2 z-50 opacity-100 translate-y-0";
+            }
+
+            setTimeout(() => {
+                toast.className = "fixed bottom-6 right-6 bg-amber-500 text-slate-950 px-4 py-3 rounded-xl shadow-2xl font-bold text-sm transform translate-y-20 opacity-0 transition duration-300 flex items-center gap-2 z-50";
+            }, 2500);
+        }
+    </script>
+</body>
+</html>
